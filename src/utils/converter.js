@@ -1,6 +1,7 @@
 import { propertyTypes } from '../constants/propertyTypes';
 import { createBillingRule, createProduct, createRuleGroup } from '../context/PriceBookContext';
 import { formatAdjustment } from './adjustment';
+import { resolveImportedStartDate } from './ruleGroupDates';
 export { formatAdjustment };
 
 const getXmlTag = (key) => {
@@ -23,13 +24,15 @@ export const generateXML = (priceBook) => {
     if (priceBook.comment) xml += `\t<Comment>${priceBook.comment}</Comment>\n`;
 
     priceBook.ruleGroups.forEach(group => {
-        // Filter out groups without a start date
-        if (!group.startDate) return;
-
-        let startDate = group.startDate;
-
         // Filter out rules without a name
-        const validRules = group.rules.filter(r => r.name && r.name.trim() !== '');
+        const validRules = (group.rules || []).filter(r => r.name && r.name.trim() !== '');
+        const hasScope = Boolean((group.endDate && group.endDate.trim()) || (group.payerAccounts && group.payerAccounts.trim()));
+        const hasStartDate = Boolean(group.startDate && group.startDate.trim());
+
+        // Skip completely empty placeholder groups, but preserve any group that has rules or scope
+        if (!hasStartDate && validRules.length === 0 && !hasScope) return;
+
+        const startDate = resolveImportedStartDate(group.startDate, group.endDate);
 
         // Optional: If a group ends up empty, do we skip it? User didn't strictly say so, but it makes sense.
         // However, user said "unless they have startDate OR Rule Name".
@@ -202,8 +205,9 @@ export const parseXMLToState = (xmlString, fallbackJson = {}) => {
 
     const ruleGroups = Array.from(xmlDoc.getElementsByTagName('RuleGroup')).map(groupEl => {
         const group = createRuleGroup();
-        group.startDate = groupEl.getAttribute('startDate') || '';
+        const rawStartDate = groupEl.getAttribute('startDate') || '';
         group.endDate = groupEl.getAttribute('endDate') || '';
+        group.startDate = resolveImportedStartDate(rawStartDate, group.endDate);
         group.payerAccounts = groupEl.getAttribute('payerAccounts') || '';
         group.enabled = groupEl.getAttribute('enabled') || 'true';
         group.collapsed = true;

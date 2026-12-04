@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { usePriceBook } from '../context/PriceBookContext';
 import { motion } from 'framer-motion';
-import { isElectronApp } from '../utils/env';
+import { isDesktopApp } from '../utils/env';
 import { fetchAllCustomers, fetchAwsAccountAssignments, clearAwsCache } from '../utils/chApi';
 import Tooltip from './Tooltip';
 import { FaSyncAlt } from 'react-icons/fa';
@@ -32,7 +32,7 @@ const PriceBookForm = () => {
                 if (mounted) setIsLoadingCustomers(false);
             }
         };
-        if (isElectronApp()) {
+        if (isDesktopApp()) {
             loadCustomers();
         }
         return () => { mounted = false; };
@@ -137,7 +137,7 @@ const PriceBookForm = () => {
                 </div>
             </div>
 
-            {isElectronApp() && (
+            {isDesktopApp() && (
                 <div className="input-row" style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
                     <div className="input-group" style={{ flex: '0 0 30%' }}>
                         <label htmlFor="cxAPIId">Price Book ID</label>

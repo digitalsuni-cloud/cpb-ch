@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "CloudHealth Pricebook Studio",
-  "version": "5.5.4",
+  "version": "5.5.5",
   "identifier": "com.cloudhealth.pricebook.studio",
   "build": {
     "frontendDist": "../dist",

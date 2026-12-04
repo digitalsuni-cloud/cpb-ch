@@ -969,6 +969,21 @@ input:not([id^="react-select"]):focus,
   border-color: var(--primary);
 }
 
+.date-input-field,
+.date-input-field:focus,
+[data-theme="light"] .date-input-field,
+[data-theme="light"] .date-input-field:focus {
+  border: none;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  height: auto;
+  min-width: 0;
+}
+
 
 /* React-Select Custom overrides */
 /* These will need to be handled in the component via props style, but we can set some globals */

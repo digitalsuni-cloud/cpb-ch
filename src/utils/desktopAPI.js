@@ -1,4 +1,4 @@
-import { isTauriApp, isElectronApp } from './env';
+import { isTauriApp } from './env';
 
 // ── API Fetch ───────────────────────────────────────────────────────────────
 
@@ -34,13 +34,12 @@ const customTauriFetch = async (url, options = {}) => {
 /**
  * Universal fetch that automatically selects the appropriate transport:
  * - Tauri desktop: routes through custom Rust HTTP command (TLS-bypass capable)
- * - Electron / Web: uses native window.fetch
+ * - Web: uses native window.fetch
  */
 export const apiFetch = async (url, options = {}) => {
     if (isTauriApp()) {
         return customTauriFetch(url, options);
     }
-    // Electron or Web browser
     return window.fetch(url, options);
 };
 
@@ -48,7 +47,7 @@ export const apiFetch = async (url, options = {}) => {
  * Opens an external URL safely across all environments.
  * - Tauri: uses tauri-plugin-shell open() — the OS default browser handles it,
  *   bypassing Tauri's webview link restrictions entirely.
- * - Web / Electron: uses window.open() with noopener for security.
+ * - Web: uses window.open() with noopener for security.
  */
 export const openExternal = async (url) => {
     if (isTauriApp()) {
@@ -60,8 +59,7 @@ export const openExternal = async (url) => {
 };
 
 // ── Desktop Credential Store ─────────────────────────────────────────────────
-// Uses @tauri-apps/plugin-store for Tauri, window.electron for Electron,
-// and falls back to localStorage for web.
+// Uses @tauri-apps/plugin-store for Tauri and falls back to localStorage for web.
 
 let _store = null;
 
@@ -86,17 +84,8 @@ export const tauriGetCredential = async (key) => {
         const val = await store.get(key);
         return val || '';
     }
-    
-    // 2. Try Electron IPC
-    if (isElectronApp() && window.electron) {
-        try {
-            return await window.electron.getCredential(key);
-        } catch (e) {
-            console.warn('[desktopAPI] Electron getCredential failed:', e);
-        }
-    }
-    
-    // 3. Fallback to LocalStorage
+
+    // 2. Fallback to LocalStorage
     return localStorage.getItem(key) || '';
 };
 
@@ -107,18 +96,8 @@ export const tauriSetCredential = async (key, value) => {
         await store.set(key, value);
         return;
     }
-    
-    // 2. Try Electron IPC
-    if (isElectronApp() && window.electron) {
-        try {
-            await window.electron.setCredential(key, value);
-            return;
-        } catch (e) {
-            console.warn('[desktopAPI] Electron setCredential failed:', e);
-        }
-    }
-    
-    // 3. Fallback to LocalStorage
+
+    // 2. Fallback to LocalStorage
     localStorage.setItem(key, value);
 };
 
@@ -129,17 +108,7 @@ export const tauriDeleteCredential = async (key) => {
         await store.delete(key);
         return;
     }
-    
-    // 2. Try Electron IPC
-    if (isElectronApp() && window.electron) {
-        try {
-            await window.electron.deleteCredential(key);
-            return;
-        } catch (e) {
-            console.warn('[desktopAPI] Electron deleteCredential failed:', e);
-        }
-    }
-    
-    // 3. Fallback to LocalStorage
+
+    // 2. Fallback to LocalStorage
     localStorage.removeItem(key);
 };

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { openExternal } from '../utils/desktopAPI';
+import { isDesktopApp } from '../utils/env';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     FaExternalLinkAlt, FaTimes, FaBook, FaPuzzlePiece, FaFilter, FaRocket,
@@ -86,7 +87,7 @@ const HelpAccordion = ({ title, icon, children, isOpen, onToggle, highlight = ''
 /* ── Main Panel ──────────────────────────────────────────────────────────── */
 
 const HelpSection = ({ isOpen, onClose }) => {
-    const isBrowser = !navigator.userAgent.toLowerCase().includes('electron') && (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
+    const isBrowser = !isDesktopApp();
 
     const [width, setWidth] = useState(520);
     const [isResizing, setIsResizing] = useState(false);
