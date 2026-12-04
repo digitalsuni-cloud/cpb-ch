@@ -62,9 +62,9 @@ Before pushing release branches or tagging versions, you **must** run through th
   ```bash
   npm run build
   ```
-- [ ] **Update Release Notes**: Check that [`RELEASE_NOTES.md`](file:///Users/sunilgowda/Documents/PetProjects/cpb-ch/RELEASE_NOTES.md) contains:
-  - Concise logs of new features, optimizations, and bug fixes.
-  - Correct version numbers matching the release tag (e.g., swapping occurrences of `5.5.0` to the target version).
+- [ ] **Update Release Notes & Download Page**: Check that [`RELEASE_NOTES.md`](file:///Users/sunilgowda/Documents/PetProjects/cpb-ch/RELEASE_NOTES.md) and [`public/release.html`](file:///Users/sunilgowda/Documents/PetProjects/cpb-ch/public/release.html) contain:
+  - Concise logs of new features, optimizations, and bug fixes in `RELEASE_NOTES.md`.
+  - Updated fallback version strings and download URLs in `public/release.html` matching the target release version (e.g., `5.5.5`).
 - [ ] **Update Readme**: Confirm any changes to configs, prerequisites, or installation guides are documented in [`README.md`](file:///Users/sunilgowda/Documents/PetProjects/cpb-ch/README.md).
 - [ ] **Verify macOS Installer Packages**: Compile macOS binaries locally to confirm no compilation issues:
   ```bash
