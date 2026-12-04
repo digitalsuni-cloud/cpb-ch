@@ -8,6 +8,7 @@ import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import Tooltip from './Tooltip';
 import { formatAdjustment } from '../utils/converter';
+import { isConfiguredRuleGroup } from '../utils/ruleGroupDates';
 
 const NaturalLanguageSummary = () => {
     const { state } = usePriceBook();
@@ -172,7 +173,7 @@ const NaturalLanguageSummary = () => {
     };
 
     const renderSummary = () => {
-        const hasValidGroups = priceBook.ruleGroups.some(group => group.startDate);
+        const hasValidGroups = priceBook.ruleGroups.some(isConfiguredRuleGroup);
 
         if (!hasValidGroups) {
             return (

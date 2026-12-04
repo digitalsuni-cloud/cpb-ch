@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Tooltip from './Tooltip';
+import { parseTypedDate, computePopupPosition } from '../utils/ruleGroupDates';
 
 const MONTHS = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -43,21 +44,36 @@ const isSameDay = (a, b) =>
  */
 const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
     const [open, setOpen] = useState(false);
+    const [focused, setFocused] = useState(false);
+    const [draftText, setDraftText] = useState(() => formatDisplay(value) || '');
+    const [isInvalid, setIsInvalid] = useState(false);
+    const [prevValue, setPrevValue] = useState(value);
     const [viewYear, setViewYear] = useState(() => (parseISO(value) || new Date()).getFullYear());
     const [viewMonth, setViewMonth] = useState(() => (parseISO(value) || new Date()).getMonth());
     const [calPos, setCalPos] = useState({ top: 0, left: 0 });
 
     const triggerRef = useRef(null);
+    const inputRef = useRef(null);
     const calRef = useRef(null);
+
+    // Sync view and clear error state when `value` changes externally
+    if (value !== prevValue) {
+        setPrevValue(value);
+        const d = parseISO(value);
+        if (d) {
+            setViewYear(d.getFullYear());
+            setViewMonth(d.getMonth());
+        }
+        if (!focused) {
+            setDraftText(formatDisplay(value) || '');
+            setIsInvalid(false);
+        }
+    }
+
+    const displayText = (focused || isInvalid) ? draftText : (formatDisplay(value) || '');
 
     const selectedDate = parseISO(value);
     const today = new Date(); today.setHours(0, 0, 0, 0);
-
-    // Sync view when value changes externally
-    useEffect(() => {
-        const d = parseISO(value);
-        if (d) { setViewYear(d.getFullYear()); setViewMonth(d.getMonth()); }
-    }, [value]);
 
     // Close on outside click
     useEffect(() => {
@@ -71,29 +87,122 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
         return () => document.removeEventListener('mousedown', handler);
     }, [open]);
 
-    const openCalendar = useCallback(() => {
+    const updatePopupPosition = useCallback(() => {
+        if (!triggerRef.current || !calRef.current) return;
+        const pos = computePopupPosition({
+            triggerRect: triggerRef.current.getBoundingClientRect(),
+            popupWidth: calRef.current.offsetWidth || 214,
+            popupHeight: calRef.current.offsetHeight || 225,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+        });
+        calRef.current.style.top = `${pos.top}px`;
+        calRef.current.style.left = `${pos.left}px`;
+    }, []);
+
+    // Measure actual popup height/width on open and reposition on scroll/resize
+    useLayoutEffect(() => {
+        if (!open) return;
+        updatePopupPosition();
+        window.addEventListener('scroll', updatePopupPosition, true);
+        window.addEventListener('resize', updatePopupPosition);
+        return () => {
+            window.removeEventListener('scroll', updatePopupPosition, true);
+            window.removeEventListener('resize', updatePopupPosition);
+        };
+    }, [open, updatePopupPosition]);
+
+    const positionAndOpenCalendar = useCallback((toggle = false) => {
         if (!triggerRef.current) return;
-        const rect = triggerRef.current.getBoundingClientRect();
-        const calWidth = 272;
-        let left = rect.left;
-        if (left + calWidth > window.innerWidth - 8) left = window.innerWidth - calWidth - 8;
-        setCalPos({ top: rect.bottom + 6, left });
+        const pos = computePopupPosition({
+            triggerRect: triggerRef.current.getBoundingClientRect(),
+            popupWidth: 214,
+            popupHeight: 225,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+        });
+        setCalPos({ top: pos.top, left: pos.left });
         if (!open) {
             const d = parseISO(value) || new Date();
             setViewYear(d.getFullYear());
             setViewMonth(d.getMonth());
         }
-        setOpen(o => !o);
+        setOpen(o => (toggle ? !o : true));
     }, [open, value]);
 
     const selectDate = (date) => {
-        onChange({ target: { name, value: toISO(date) } });
+        const iso = toISO(date);
+        setDraftText(formatDisplay(iso) || '');
+        setIsInvalid(false);
+        onChange({ target: { name, value: iso } });
         setOpen(false);
     };
 
     const clear = (e) => {
         e.stopPropagation();
+        setDraftText('');
+        setIsInvalid(false);
         onChange({ target: { name, value: '' } });
+    };
+
+    const handleTextChange = (e) => {
+        const raw = e.target.value;
+        setDraftText(raw);
+        setIsInvalid(false);
+
+        if (raw.trim() === '') {
+            if (value !== '') onChange({ target: { name, value: '' } });
+            return;
+        }
+
+        const parsedIso = parseTypedDate(raw);
+        if (parsedIso) {
+            const d = parseISO(parsedIso);
+            if (d) {
+                setViewYear(d.getFullYear());
+                setViewMonth(d.getMonth());
+            }
+            if (parsedIso !== value) {
+                onChange({ target: { name, value: parsedIso } });
+            }
+        }
+    };
+
+    const commitTypedText = () => {
+        const trimmed = draftText.trim();
+        if (!trimmed) {
+            setDraftText('');
+            setIsInvalid(false);
+            if (value !== '') onChange({ target: { name, value: '' } });
+            return true;
+        }
+        const parsedIso = parseTypedDate(trimmed);
+        if (parsedIso) {
+            setDraftText(formatDisplay(parsedIso) || '');
+            setIsInvalid(false);
+            if (parsedIso !== value) {
+                onChange({ target: { name, value: parsedIso } });
+            }
+            return true;
+        }
+        setIsInvalid(true);
+        return false;
+    };
+
+    const handleKeyDown = (e) => {
+        if (e.key === 'Enter' && !e.nativeEvent?.isComposing) {
+            e.preventDefault();
+            commitTypedText();
+            setOpen(false);
+            inputRef.current?.blur();
+        } else if (e.key === 'Escape') {
+            setDraftText(formatDisplay(value) || '');
+            setIsInvalid(false);
+            setOpen(false);
+        } else if (e.key === 'ArrowDown' && !open) {
+            e.preventDefault();
+            positionAndOpenCalendar(false);
+        }
     };
 
     const prevMonth = () => {
@@ -120,10 +229,10 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
         return cells;
     };
 
-    const displayed = formatDisplay(value);
+    const isActive = open || focused;
 
-    // ── Trigger button ────────────────────────────────────────────────────────
-    // height:36px + padding-top/bottom:0 matches the new CSS rule on input/select exactly.
+    // ── Trigger container ─────────────────────────────────────────────────────
+    // height:36px + padding-top/bottom:0 matches the CSS rule on input/select exactly.
     const triggerStyle = {
         position: 'relative',
         display: 'flex',
@@ -134,19 +243,20 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
         fontSize: '0.9rem',
         fontFamily: 'Inter, monospace',
         boxSizing: 'border-box',
-        backgroundColor: 'var(--input-bg)',
+        backgroundColor: isActive ? 'var(--bg-card)' : 'var(--input-bg)',
         backgroundImage: 'linear-gradient(90deg, transparent, var(--border-glow), transparent)',
         backgroundSize: '100% 1px',
         backgroundRepeat: 'no-repeat',
         backgroundPosition: 'top',
-        border: `1px solid ${open ? 'var(--primary)' : 'var(--border)'}`,
+        border: `1px solid ${isInvalid ? 'var(--danger)' : isActive ? 'var(--primary)' : 'var(--border)'}`,
         borderRadius: 'var(--radius-md)',
-        color: displayed ? 'var(--text-main)' : 'var(--text-muted)',
-        cursor: 'pointer',
+        color: displayText ? 'var(--text-main)' : 'var(--text-muted)',
+        cursor: 'text',
         transition: 'all 0.2s',
-        boxShadow: open ? '0 0 0 4px rgba(79, 70, 229, 0.1)' : 'none',
+        boxShadow: isInvalid
+            ? '0 0 0 3px rgba(239, 68, 68, 0.15)'
+            : isActive ? '0 0 0 4px rgba(79, 70, 229, 0.1)' : 'none',
         gap: '6px',
-        userSelect: 'none',
     };
 
 
@@ -156,12 +266,12 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
         top: calPos.top,
         left: calPos.left,
         zIndex: 99999,
-        width: 272,
+        width: 214,
         background: 'var(--bg-card)',
         border: '1px solid var(--border)',
-        borderRadius: 'var(--radius-lg)',
-        boxShadow: '0 20px 50px rgba(0,0,0,0.5), 0 0 0 1px rgba(99,102,241,0.1)',
-        padding: '16px',
+        borderRadius: '10px',
+        boxShadow: '0 14px 36px rgba(0,0,0,0.45), 0 0 0 1px rgba(99,102,241,0.1)',
+        padding: '10px',
         userSelect: 'none',
     };
 
@@ -170,22 +280,56 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
     return (
         <>
             {/* ── Trigger ── */}
-            <div ref={triggerRef} style={triggerStyle} onClick={openCalendar}>
-                <span style={{
-                    flex: 1,
-                    opacity: displayed ? 1 : 0.45,
-                    overflow: 'hidden',
-                    whiteSpace: 'nowrap',
-                }}>
-                    {displayed || placeholder}
-                </span>
+            <div
+                ref={triggerRef}
+                style={triggerStyle}
+                onClick={() => {
+                    inputRef.current?.focus();
+                    positionAndOpenCalendar(false);
+                }}
+            >
+                <input
+                    ref={inputRef}
+                    type="text"
+                    name={name}
+                    className="date-input-field"
+                    value={displayText}
+                    placeholder={placeholder}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-invalid={isInvalid || undefined}
+                    onChange={handleTextChange}
+                    onFocus={() => {
+                        if (!isInvalid) {
+                            setDraftText(formatDisplay(value) || '');
+                        }
+                        setFocused(true);
+                    }}
+                    onBlur={() => {
+                        setFocused(false);
+                        commitTypedText();
+                    }}
+                    onKeyDown={handleKeyDown}
+                    style={{
+                        flex: 1,
+                        width: '100%',
+                        minWidth: 0,
+                        fontSize: 'inherit',
+                        fontFamily: 'inherit',
+                        color: displayText ? 'var(--text-main)' : 'var(--text-muted)',
+                    }}
+                />
 
                 {/* Clear button */}
-                {value && (
+                {(value || displayText) && (
                     <Tooltip title="Clear" content="Clear selected date" variant="glass">
                         <button
                             type="button"
+                            onMouseDown={e => e.preventDefault()}
                             onClick={clear}
+                            aria-label="Clear date"
                             style={{
                                 background: 'transparent',
                                 border: 'none',
@@ -208,58 +352,79 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
                     </Tooltip>
                 )}
 
-                {/* Calendar icon */}
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                    stroke="var(--secondary)" strokeWidth="2" strokeLinecap="round"
-                    strokeLinejoin="round" style={{ flexShrink: 0, opacity: 0.7 }}>
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
+                {/* Calendar icon button */}
+                <button
+                    type="button"
+                    aria-label="Toggle calendar"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        positionAndOpenCalendar(true);
+                    }}
+                    style={{
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        margin: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                    }}
+                >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                        stroke="var(--secondary)" strokeWidth="2" strokeLinecap="round"
+                        strokeLinejoin="round" style={{ opacity: 0.7 }}>
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                        <line x1="16" y1="2" x2="16" y2="6" />
+                        <line x1="8" y1="2" x2="8" y2="6" />
+                        <line x1="3" y1="10" x2="21" y2="10" />
+                    </svg>
+                </button>
             </div>
 
             {/* ── Calendar popup via portal ── */}
             {open && createPortal(
-                <div ref={calRef} style={popupStyle}>
+                <div ref={calRef} style={popupStyle} onMouseDown={e => e.preventDefault()}>
 
                     {/* Month/Year header */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                        <button onClick={prevMonth} style={navBtnStyle}>
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                        <button type="button" onClick={prevMonth} style={navBtnStyle}>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
                         </button>
 
-                        <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)', letterSpacing: '0.02em' }}>
+                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', letterSpacing: '0.02em' }}>
                             {MONTHS[viewMonth]} {viewYear}
                         </span>
 
-                        <button onClick={nextMonth} style={navBtnStyle}>
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
+                        <button type="button" onClick={nextMonth} style={navBtnStyle}>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
                         </button>
                     </div>
 
                     {/* Day-of-week headers */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: '4px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: '2px' }}>
                         {DAY_NAMES.map(d => (
                             <div key={d} style={{
                                 textAlign: 'center',
-                                fontSize: '0.7rem',
+                                fontSize: '0.62rem',
                                 fontWeight: 700,
                                 color: 'var(--text-muted)',
-                                padding: '4px 0',
+                                padding: '2px 0',
                                 textTransform: 'uppercase',
-                                letterSpacing: '0.05em'
+                                letterSpacing: '0.04em'
                             }}>{d}</div>
                         ))}
                     </div>
 
                     {/* Day grid */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1px' }}>
                         {cells.map(({ d, other }, i) => {
                             const isSelected = isSameDay(d, selectedDate);
                             const isToday = isSameDay(d, today);
                             return (
                                 <button
+                                    type="button"
                                     key={i}
                                     onClick={() => selectDate(d)}
                                     style={{
@@ -269,18 +434,18 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
                                         border: isToday && !isSelected
                                             ? '1px solid rgba(99,102,241,0.4)'
                                             : '1px solid transparent',
-                                        borderRadius: '6px',
+                                        borderRadius: '5px',
                                         color: isSelected
                                             ? '#fff'
                                             : other ? 'var(--text-muted)' : 'var(--text-main)',
                                         opacity: other ? 0.4 : 1,
-                                        fontSize: '0.8rem',
+                                        fontSize: '0.72rem',
                                         fontWeight: isSelected || isToday ? 700 : 400,
                                         cursor: 'pointer',
-                                        padding: '6px 2px',
+                                        padding: '4px 1px',
                                         textAlign: 'center',
                                         transition: 'all 0.15s',
-                                        lineHeight: 1,
+                                        lineHeight: 1.1,
                                     }}
                                     onMouseEnter={e => {
                                         if (!isSelected) {
@@ -304,17 +469,18 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
                     </div>
 
                     {/* Footer: Today button */}
-                    <div style={{ marginTop: '12px', borderTop: '1px solid var(--border)', paddingTop: '10px', display: 'flex', justifyContent: 'center' }}>
+                    <div style={{ marginTop: '7px', borderTop: '1px solid var(--border)', paddingTop: '7px', display: 'flex', justifyContent: 'center' }}>
                         <button
+                            type="button"
                             onClick={() => selectDate(new Date())}
                             style={{
                                 background: 'transparent',
                                 border: '1px solid var(--border)',
-                                borderRadius: '6px',
+                                borderRadius: '5px',
                                 color: 'var(--secondary)',
-                                fontSize: '0.78rem',
+                                fontSize: '0.7rem',
                                 fontWeight: 600,
-                                padding: '4px 14px',
+                                padding: '3px 10px',
                                 cursor: 'pointer',
                                 transition: 'all 0.15s',
                                 letterSpacing: '0.02em'
@@ -335,14 +501,14 @@ const DateInput = ({ name, value, onChange, placeholder = 'dd/mm/yyyy' }) => {
 const navBtnStyle = {
     background: 'transparent',
     border: '1px solid var(--border)',
-    borderRadius: '6px',
+    borderRadius: '5px',
     color: 'var(--text-secondary)',
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '28px',
-    height: '28px',
+    width: '22px',
+    height: '22px',
     padding: 0,
     transition: 'all 0.15s',
 };

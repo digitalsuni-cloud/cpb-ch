@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { usePriceBook } from '../context/PriceBookContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { parseXMLToState } from '../utils/converter';
+import { getCurrentMonthFirst, hasPriceBookData } from '../utils/ruleGroupDates';
 import { DEFAULT_TEMPLATES } from '../constants/defaultTemplates';
 import { FaTrash, FaBookmark, FaSave, FaTimes, FaUpload, FaUser, FaTag, FaAlignLeft, FaStar, FaFileExport, FaFileImport } from 'react-icons/fa';
 import Tooltip from './Tooltip';
@@ -278,9 +279,7 @@ const TemplateSection = ({ setActiveView }) => {
     // ── Apply template ───────────────────────────────────────────────────────
     const handleApply = async (template) => {
         // Check if there's any actual data typed in, not just the default empty rule group skeleton
-        const hasExisting = state.priceBook.ruleGroups?.some(group => 
-            group.startDate || group.endDate || group.rules?.some(r => r.name || r.adjustment)
-        );
+        const hasExisting = hasPriceBookData(state.priceBook);
         let mode = 'overwrite'; // 'overwrite' | 'add'
 
         if (hasExisting) {
@@ -308,10 +307,7 @@ const TemplateSection = ({ setActiveView }) => {
             ? `${baseComment} - Template Name (${template.name})`
             : `Template Name (${template.name})`;
 
-        const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const firstOfMonth = `${yyyy}-${mm}-01`;
+        const firstOfMonth = getCurrentMonthFirst();
 
         let clonedTemplateRules = cloneWithNewIds(template.priceBook.ruleGroups).map(group => ({
             ...group,

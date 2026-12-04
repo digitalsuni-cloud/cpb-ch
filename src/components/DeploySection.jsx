@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePriceBook } from '../context/PriceBookContext';
 import { generateXML } from '../utils/converter';
+import { isConfiguredRuleGroup, countRuleGroupsInXml } from '../utils/ruleGroupDates';
+import { isDesktopApp } from '../utils/env';
 import { createPriceBook, updatePriceBook, deletePriceBook, assignPriceBook, performDryRun, getPriceBookSpecification, getSingleCustomerAssignment, fetchAllCustomers, fetchAllPriceBooks, fetchPriceBookById, fetchAllPriceBookAssignments, fetchAwsAccountAssignments, clearAwsCache, ApiAuthError } from '../utils/chApi';
 import ToggleSwitch from './ToggleSwitch';
 import { logPricebookCreate, logPricebookUpdate, logAssignmentUpdate, logDryRun } from '../utils/history/historyLogger';
@@ -297,9 +299,14 @@ const DeploySection = ({ autoAssign = false, onAutoAssignConsumed, showToast, co
     const [isDeploying, setIsDeploying] = useState(false);
     const [deployStatus, setDeployStatus] = useState({ success: false, message: '', details: [] });
 
+    // Auto-generate missing startDate for configured rule groups when entering Deploy
+    useEffect(() => {
+        dispatch({ type: 'FILL_MISSING_START_DATES' });
+    }, [dispatch, state.priceBook.ruleGroups]);
+
     // Auto-generate XML output on render for payload size check
     const { priceBook } = state;
-    const hasValidGroups = priceBook.ruleGroups.some(group => group.startDate);
+    const hasValidGroups = priceBook.ruleGroups.some(isConfiguredRuleGroup);
     const generatedXml = hasValidGroups ? generateXML(priceBook) : '';
 
     const handleDeploy = async () => {
@@ -460,6 +467,26 @@ const DeploySection = ({ autoAssign = false, onAutoAssignConsumed, showToast, co
                     console.warn("Could not fetch old XML, history will only have after XML", e);
                 }
 
+                if (originalXml) {
+                    const originalGroupCount = countRuleGroupsInXml(originalXml);
+                    const generatedGroupCount = countRuleGroupsInXml(generatedXml);
+                    if (originalGroupCount > 0 && generatedGroupCount < originalGroupCount) {
+                        const removedCount = originalGroupCount - generatedGroupCount;
+                        const proceedWithRemoval = await confirm({
+                            title: 'Existing Rule Groups Will Be Removed',
+                            message: `The live pricebook (ID: ${priceBookId}) currently has ${originalGroupCount} rule group(s), but your deployment payload only includes ${generatedGroupCount}.\n\nDeploying now will remove ${removedCount} existing rule group(s) from CloudHealth. Do you want to continue?`,
+                            variant: 'danger',
+                            confirmLabel: 'Overwrite Anyway',
+                            cancelLabel: 'Cancel Update'
+                        });
+                        if (!proceedWithRemoval) {
+                            setDeployStatus({ success: false, message: 'Update cancelled — no existing rule groups were removed.', details: [] });
+                            setIsDeploying(false);
+                            return;
+                        }
+                    }
+                }
+
                 setDeployStatus(prev => ({ ...prev, message: 'Updating Price Book...', details: ['Overwriting existing specification...'] }));
                 await updatePriceBook(priceBookId, generatedXml, apiKey, proxyUrl);
                 setDeployStatus(prev => ({ ...prev, details: [...(prev?.details || []), `✅ Successfully updated Price Book ${priceBookId}`] }));
@@ -508,7 +535,7 @@ const DeploySection = ({ autoAssign = false, onAutoAssignConsumed, showToast, co
         }
     };
 
-    const isBrowser = !navigator.userAgent.toLowerCase().includes('electron') && (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
+    const isBrowser = !isDesktopApp();
 
     return (
         <div className="output-section card" style={{ position: 'relative', display: 'flex', flexDirection: 'column', padding: '24px', flex: 1, minHeight: 0, marginTop: '2px', boxSizing: 'border-box' }}>

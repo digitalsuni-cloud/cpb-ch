@@ -19,9 +19,10 @@ import HistoryLog from './components/HistoryLog';
 import DeploySection from './components/DeploySection';
 import DirectorySection from './components/DirectorySection';
 import { AWSProducts } from './constants/products';
-import { isElectronApp, isDesktopApp } from './utils/env';
+import { isDesktopApp } from './utils/env';
 import { openExternal } from './utils/desktopAPI';
 import { detectConflicts } from './utils/conflictDetector';
+import { hasPriceBookData, isConfiguredRuleGroup } from './utils/ruleGroupDates';
 import ConflictPanel from './components/ConflictPanel';
 import Tooltip from './components/Tooltip';
 
@@ -374,13 +375,13 @@ function App() {
                 <div className="card" style={{ padding: 'clamp(12px, 2vw, 20px) clamp(16px, 2vw, 24px)' }}>
                   <h3 style={{ margin: '0 0 10px 0', fontSize: '0.9rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Total Rule Groups</h3>
                   <div style={{ fontSize: 'clamp(2rem, 4vw, 2.5rem)', fontWeight: 800, color: 'var(--primary)' }}>
-                    {state.priceBook.ruleGroups.filter(g => g.startDate).length}
+                    {state.priceBook.ruleGroups.filter(isConfiguredRuleGroup).length}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '16px', fontSize: '0.85rem', flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', color: 'var(--text-muted)' }}>
                       <span style={{ fontWeight: 700, fontSize: '1.2rem', color: 'var(--success)' }}>
                         {state.priceBook.ruleGroups.filter(g => {
-                          if (!g.startDate) return false;
+                          if (!isConfiguredRuleGroup(g)) return false;
                           if (g.enabled === 'false') return false;
                           if (!g.endDate) return true;
                           const end = new Date(g.endDate);
@@ -462,7 +463,7 @@ function App() {
                 <div className="card" style={{ padding: 'clamp(12px, 2vw, 20px) clamp(16px, 2vw, 24px)' }}>
                   <h3 style={{ margin: '0 0 10px 0', fontSize: '0.9rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Last Updated</h3>
                   {(() => {
-                    const hasData = state.priceBook.ruleGroups.some(g => g.startDate || g.rules.some(r => r.name || r.adjustment));
+                    const hasData = hasPriceBookData(state.priceBook);
                     if (!hasData) {
                       return <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-secondary)' }}>Pricebook Empty</div>;
                     }
@@ -501,7 +502,7 @@ function App() {
                 </div>
                 <button
                   onClick={async () => {
-                    const hasData = state.priceBook.ruleGroups.some(g => g.startDate || g.rules.some(r => r.name || r.adjustment));
+                    const hasData = hasPriceBookData(state.priceBook);
                     if (!hasData || await confirm({
                       title: 'Clear Rule Builder',
                       message: "This will clear all rules currently in the builder. Any unsaved progress in this form will be lost. Continue?",
@@ -946,7 +947,7 @@ function App() {
                 </div>
                 <button
                   onClick={async () => {
-                    const hasData = state.priceBook.ruleGroups.some(g => g.startDate || g.rules.some(r => r.name || r.adjustment));
+                    const hasData = hasPriceBookData(state.priceBook);
                     if (!hasData || await confirm({
                       title: 'Clear Rule Builder',
                       message: "This will clear all rules currently in the builder. Any unsaved progress in this form will be lost. Continue?",

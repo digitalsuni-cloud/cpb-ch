@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useReducer, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { getCurrentMonthFirst, fillMissingStartDates } from '../utils/ruleGroupDates';
 
 const PriceBookContext = createContext();
 
@@ -26,7 +27,7 @@ const createBillingRule = () => ({
 // Helper to create a new rule group
 const createRuleGroup = () => ({
     id: uuidv4(),
-    startDate: '',
+    startDate: getCurrentMonthFirst(),
     endDate: '',
     payerAccounts: '',
     enabled: 'true',
@@ -79,6 +80,17 @@ function priceBookReducer(state, action) {
                 ...state,
                 priceBook: action.payload
             };
+        case 'FILL_MISSING_START_DATES': {
+            const nextGroups = fillMissingStartDates(state.priceBook.ruleGroups);
+            if (nextGroups === state.priceBook.ruleGroups) return state;
+            return {
+                ...state,
+                priceBook: {
+                    ...state.priceBook,
+                    ruleGroups: nextGroups
+                }
+            };
+        }
         // Rule Group Actions
         case 'ADD_RULE_GROUP':
             if (action.afterId) {
@@ -397,8 +409,15 @@ const init = (defaultState) => {
         const stored = localStorage.getItem(STORAGE_KEY);
         if (stored) {
             const parsed = JSON.parse(stored);
+            const merged = { ...defaultState, ...parsed };
+            if (merged.priceBook?.ruleGroups) {
+                merged.priceBook = {
+                    ...merged.priceBook,
+                    ruleGroups: fillMissingStartDates(merged.priceBook.ruleGroups)
+                };
+            }
             // Merge stored state with default state to ensure new properties (like directoryCache) are initialized
-            return { ...defaultState, ...parsed };
+            return merged;
         }
     } catch (error) {
         console.error('Failed to load state from localStorage:', error);

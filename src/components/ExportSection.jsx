@@ -3,12 +3,13 @@ import { openExternal } from '../utils/desktopAPI';
 import DOMPurify from 'dompurify';
 import { usePriceBook } from '../context/PriceBookContext';
 import { generateXML, getDeploymentSteps, formatAdjustment } from '../utils/converter';
+import { isConfiguredRuleGroup } from '../utils/ruleGroupDates';
 import { FaDownload, FaCopy, FaCheck, FaRocket, FaSmile, FaSlash, FaFileCsv } from 'react-icons/fa';
 import { productIconMapping } from '../utils/awsIconMapping';
 import { getIconForProduct } from '../utils/awsIcons';
 import CalendarIcon from './CalendarIcon';
 import { createPriceBook, updatePriceBook } from '../utils/chApi';
-import { isElectronApp } from '../utils/env';
+import { isDesktopApp } from '../utils/env';
 import { FaWindows, FaApple, FaLinux } from 'react-icons/fa';
 import Tooltip from './Tooltip';
 
@@ -83,18 +84,23 @@ const generateCSV = (priceBook) => {
 };
 
 const ExportSection = () => {
-    const { state } = usePriceBook();
+    const { state, dispatch } = usePriceBook();
     const [outputs, setOutputs] = useState({ xml: '', steps: null });
     const [activeTab, setActiveTab] = useState('xml');
     const [copyStatus, setCopyStatus] = useState({});
     const [showEmojis, setShowEmojis] = useState(false);
 
+    // Auto-generate missing startDate for configured rule groups when entering Export
+    React.useEffect(() => {
+        dispatch({ type: 'FILL_MISSING_START_DATES' });
+    }, [dispatch, state.priceBook.ruleGroups]);
+
 
     // Auto-generate outputs whenever relevant state changes
     React.useEffect(() => {
         const { priceBook } = state;
-        // Dashboard logic: Only count groups with a start date
-        const hasValidGroups = priceBook.ruleGroups.some(group => group.startDate);
+        // Dashboard logic: Only count groups with a start date and configured rules/scope
+        const hasValidGroups = priceBook.ruleGroups.some(isConfiguredRuleGroup);
 
         if (hasValidGroups) {
             const xml = generateXML(priceBook);
@@ -613,7 +619,7 @@ const ExportSection = () => {
                 {renderContent()}
 
                 {/* GH-Pages Standalone Promotion Block */}
-                {!isElectronApp() && (
+                {!isDesktopApp() && (
                     <div style={{
                         marginTop: '20px',
                         padding: '16px',

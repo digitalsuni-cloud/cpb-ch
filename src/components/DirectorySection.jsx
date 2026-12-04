@@ -9,6 +9,7 @@ import Tooltip from './Tooltip';
 import { getAssignedPriceBooks, deletePriceBook, deletePriceBookAssignment, deleteBaseAssignment, getPriceBookSpecification, ApiAuthError, performDryRun, fetchAwsAccountAssignments, assignPriceBook, getCachedCustomers, fetchAllCustomers } from '../utils/chApi';
 import { usePriceBook } from '../context/PriceBookContext';
 import { parseXMLToState, generateXML } from '../utils/converter';
+import { hasPriceBookData } from '../utils/ruleGroupDates';
 import ToggleSwitch from './ToggleSwitch';
 import Select from 'react-select';
 import { logCustomerUnassign, logPricebookDelete, logAssignmentDelete, logDryRun, logAssignmentUpdate } from '../utils/history/historyLogger';
@@ -264,7 +265,7 @@ const DirectorySection = ({ setActiveView, setDeployHint, showToast, activeView 
 
     const handleModify = async (bookId, bookName, customerId, payerId) => {
         // Check for existing data in the builder and warn before overwriting
-        const hasExistingData = state.priceBook.ruleGroups.some(g => g.startDate || g.rules.some(r => r.name || r.adjustment));
+        const hasExistingData = hasPriceBookData(state.priceBook);
 
         if (hasExistingData) {
             const isConfirmed = await confirm({
@@ -523,7 +524,7 @@ const DirectorySection = ({ setActiveView, setDeployHint, showToast, activeView 
     };
 
     const handleViewSummary = async (bookId, bookName, customerId, payerId) => {
-        const hasExistingData = state.priceBook.ruleGroups.some(g => g.startDate || g.rules.some(r => r.name || r.adjustment));
+        const hasExistingData = hasPriceBookData(state.priceBook);
         const isConfirmed = !hasExistingData || await confirm({
             title: 'Overwrite Builder Content',
             message: `You have unsaved configuration in the builder. Loading "${bookName}" will overwrite it. Continue?`,

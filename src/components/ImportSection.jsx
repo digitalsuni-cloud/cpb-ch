@@ -1,9 +1,10 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { usePriceBook } from '../context/PriceBookContext';
 import { parseXMLToState } from '../utils/converter';
+import { hasPriceBookData } from '../utils/ruleGroupDates';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getAssignedPriceBooks, getPriceBookSpecification, searchCustomerByName, getSingleCustomerAssignment, fetchAllCustomers } from '../utils/chApi';
-import { isElectronApp } from '../utils/env';
+import { isDesktopApp } from '../utils/env';
 import { FaSyncAlt } from 'react-icons/fa';
 import Tooltip from './Tooltip';
 import { useConfirm } from '../context/ConfirmContext';
@@ -96,7 +97,7 @@ const ImportSection = () => {
         };
         const newState = parseXMLToState(xml, syntheticJsonPayload);
         if (newState) {
-            const hasData = state.priceBook.ruleGroups.some(g => g.startDate || g.rules.some(r => r.name || r.adjustment));
+            const hasData = hasPriceBookData(state.priceBook);
             if (!hasData || await confirm({
                 title: 'Confirm Import',
                 message: "Importing will overwrite current data. Continue?",
@@ -327,7 +328,7 @@ const ImportSection = () => {
 
             if (newState) {
                 // Check if current state has meaningful data
-                const hasData = state.priceBook.ruleGroups.some(g => g.startDate || g.rules.some(r => r.name || r.adjustment));
+                const hasData = hasPriceBookData(state.priceBook);
 
                 if (!hasData || await confirm({
                     title: 'Confirm Import',
@@ -478,7 +479,7 @@ const ImportSection = () => {
                                     📝 Paste Pricebook content
                                 </button>
                             </Tooltip>
-                            {isElectronApp() && (
+                            {isDesktopApp() && (
                                 <Tooltip style={{ flex: 1, display: 'flex' }} title="Live Sync" content="Browse and import your existing pricebooks directly from CloudHealth API" position="top">
                                     <button
                                         onClick={() => setActiveTab('api')}

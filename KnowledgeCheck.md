@@ -6,8 +6,8 @@ This document contains the persistent guidelines, architectural standards, and d
 
 ## 💻 1. Core Architecture & Environment
 
-* **Dual-Engine Support**: The application supports both **Tauri** and **Electron** platforms.
-  * Webview-specific dependencies must use conditionally guarded imports (e.g. check platform using custom desktop check utilities).
+* **Tauri Desktop Engine**: The desktop application runs on **Tauri** (with a static web preview build for browsers).
+  * Webview-specific dependencies must use conditionally guarded imports (e.g. check platform using `isTauriApp()` / `isDesktopApp()` in `src/utils/env.js`).
 * **Vanilla CSS Layouts**: Avoid Tailwind CSS utilities; structure responsive components using Vanilla CSS/Inline styles inside Framer Motion elements.
 * **Corporate Proxy & SSL bypass**:
   * Tauri network requests utilize a customized Rust backend configuration that permits bypasses for strict corporate laptop proxy environments (e.g., handling corporate self-signed SSL interception certs gracefully).
