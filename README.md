@@ -67,9 +67,9 @@ If you want to contribute or build from source:
 To maintain high-quality releases, follow this checklist sequentially before and during a release:
 
 1. **Verify Local Builds**: Run `./build-release.sh` (for Mac) or local build scripts on target platforms to ensure compile-time checks and packages generate successfully.
-2. **Update Release Notes**: Review and revise `RELEASE_NOTES.md` with:
+2. **Update Release Notes & `public/release.html`**: Review and revise `RELEASE_NOTES.md` and `public/release.html` with:
    - Latest feature explanations, bug patches, and UX adjustments.
-   - Updated file download list and architectural tables matching the exact version release tag (e.g., swapping `5.5.0` to the new version).
+   - Updated file download list, architectural tables, and `public/release.html` fallback version links/badge matching the exact version release tag (e.g., `5.5.5`).
 3. **Keep `README.md` Current**: Ensure all feature summaries, setup steps, and local build details match any new capabilities or CLI commands.
 4. **Trigger Release Action**:
    - **CRITICAL**: Only run the **Create Release** workflow on GitHub when there is a brand-new release version to publish (i.e. when version numbers are being bumped). Do not trigger it for general feature merges or patches within the same release.
